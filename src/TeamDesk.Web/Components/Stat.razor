@@ -1,0 +1,16 @@
+<div class="stat @Tone">
+    <div class="stat-icon"><Icon Name="@IconName" Size="21" /></div>
+    <div>
+        <span>@Title</span>
+        <strong>@Value</strong>
+        @if (Hint is not null) { <small>@Hint</small> }
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public string Title { get; set; } = "";
+    [Parameter, EditorRequired] public string Value { get; set; } = "";
+    [Parameter, EditorRequired] public string IconName { get; set; } = "";
+    [Parameter] public string Tone { get; set; } = "";
+    [Parameter] public string? Hint { get; set; }
+}

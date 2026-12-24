@@ -1,0 +1,87 @@
+@if (Data.Total == 0)
+{
+    <div class="empty">
+        <Icon Name="queue" Size="32" />
+        @if (Filtered)
+        {
+            <h3>No matching requests</h3>
+            <button class="text-btn" @onclick="Reset">Clear filters</button>
+        }
+        else
+        {
+            <h3>No requests yet</h3>
+            <p>Use New request to submit your first one.</p>
+        }
+    </div>
+}
+else
+{
+    <table class="requests">
+        <thead>
+            <tr>
+                <th scope="col">Request</th>
+                <th scope="col">Status</th>
+                <th scope="col">Priority</th>
+                <th scope="col">Owner</th>
+                <th scope="col">Decision due <small>UTC</small></th>
+                <th scope="col" class="numeric">Estimate</th>
+                <th scope="col" aria-label="Details"></th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var item in Data.Items)
+            {
+                <tr @key="item.Id" @onclick="() => Inspect.InvokeAsync(item.Id)">
+                    <td class="subject">
+                        <div class="subject-wrap">
+                            <span class="category-icon"><Icon Name="@CategoryIcon(item.Category)" /></span>
+                            <div class="grow">
+                                <button disabled="@Busy" title="@item.Title" @onclick:stopPropagation
+                                        @onclick="() => Inspect.InvokeAsync(item.Id)">@item.Title</button>
+                                <small>#@item.Id · @item.Category · @(item.Requester?.Name ?? "Legacy")</small>
+                            </div>
+                        </div>
+                    </td>
+                    <td class="state"><StatusBadge Status="@item.Status" /></td>
+                    <td class="priority"><div class="priority-tag @item.Priority"><span><i></i><i></i><i></i></span>@item.Priority</div></td>
+                    <td class="owner">
+                        @if (item.Owner != null)
+                        {
+                            <div title="@item.Owner.Name"><span class="avatar @item.Owner.Role">@Initials(item.Owner.Name)</span>
+                                <span>@item.Owner.Name</span></div>
+                        }
+                        else { <span class="muted">Unassigned</span> }
+                    </td>
+                    <td class="due">
+                        @if (item.Status is "Pending" or "InReview")
+                        {
+                            <span class="@(item.Overdue ? "late" : "")" title="@TimeText(item.DueAtUtc)">@ShortDate(item.DueAtUtc)</span>
+                            @if (item.Overdue) { <small class="late">Overdue</small> }
+                        }
+                        else { <span class="muted">—</span> }
+                    </td>
+                    <td class="numeric estimate">@Money(item.EstimatedCost)</td>
+                    <td class="arrow"><Icon Name="right" Size="15" /></td>
+                </tr>
+            }
+        </tbody>
+    </table>
+    <div class="pager">
+        <span aria-live="polite">@Count((Data.Page - 1) * Data.PageSize + 1)–@Count(Math.Min(Data.Total, Data.Page * Data.PageSize)) of @Count(Data.Total) requests</span>
+        <div>
+            <button class="btn square small" disabled="@(Busy || Data.Page <= 1)" aria-label="Previous page"
+                    @onclick="() => ChangePage.InvokeAsync(Data.Page - 1)"><Icon Name="left" Size="15" /></button>
+            <span>Page @Data.Page of @Count((Data.Total + Data.PageSize - 1) / Data.PageSize)</span>
+            <button class="btn square small" disabled="@(Busy || Data.Page * Data.PageSize >= Data.Total)" aria-label="Next page"
+                    @onclick="() => ChangePage.InvokeAsync(Data.Page + 1)"><Icon Name="right" Size="15" /></button>
+        </div>
+    </div>
+}
+@code {
+    [Parameter, EditorRequired] public RequestPage Data { get; set; } = null!;
+    [Parameter] public bool Busy { get; set; }
+    [Parameter] public bool Filtered { get; set; }
+    [Parameter] public EventCallback Reset { get; set; }
+    [Parameter] public EventCallback<int> Inspect { get; set; }
+    [Parameter] public EventCallback<int> ChangePage { get; set; }
+}

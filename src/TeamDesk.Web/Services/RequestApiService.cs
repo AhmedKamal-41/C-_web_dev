@@ -1,81 +1,81 @@
 using System.Net;
+using System.Net.Http.Headers;
+using System.Text.Json;
+using TeamDesk.Contracts;
 using TeamDesk.Web.Models;
 
 namespace TeamDesk.Web.Services;
 
-public class RequestApiService
+public sealed class RequestApiService(HttpClient http)
 {
-    private readonly HttpClient _httpClient;
+    // This typed client belongs to one interactive page. Never put credentials on a pooled handler.
+    public string? Token { get; set; }
 
-    public RequestApiService(HttpClient httpClient)
+    public Task<DemoAccount[]> DemoAccounts() => Get<DemoAccount[]>("api/auth/demo");
+    public Task<SessionInfo> CurrentUser() => Get<SessionInfo>("api/auth/me");
+    public Task<RequestPage> Queue(QueueFilters filters) => Get<RequestPage>(filters.Url());
+    public Task<Dashboard> Metrics() => Get<Dashboard>("api/requests/metrics");
+    public Task<RequestDetail> Detail(int id) => Get<RequestDetail>($"api/requests/{id}");
+    public Task<RequestDetail> Create(CreateRequest input) => Post<RequestDetail>("api/requests", input);
+    public Task<RequestDetail> Act(int id, RequestAction action) => Post<RequestDetail>($"api/requests/{id}/actions", action);
+
+    public async Task SignIn(string email, string? password)
     {
-        _httpClient = httpClient;
+        var result = password == null
+            ? await Post<TokenResponse>("api/auth/demo", new { email })
+            : await Post<TokenResponse>("api/auth/login", new LoginInput(email, password));
+        Token = result.AccessToken;
     }
 
-    // GET /api/requests
-    public async Task<List<WorkRequest>> GetAllAsync()
+    public async Task<byte[]> Export(QueueFilters filters)
     {
-        HttpResponseMessage response = await _httpClient.GetAsync("api/requests");
-        await ThrowIfFailedAsync(response);
-
-        List<WorkRequest>? requests = await response.Content.ReadFromJsonAsync<List<WorkRequest>>();
-        if (requests == null)
-        {
-            throw new HttpRequestException("The API returned no request list.");
-        }
-
-        return requests;
+        using var response = await Send(filters.Url(export: true));
+        return await response.Content.ReadAsByteArrayAsync();
     }
 
-    // POST /api/requests
-    public async Task<WorkRequest> CreateAsync(WorkRequest request)
+    private record TokenResponse(string AccessToken);
+    private Task<T> Get<T>(string url) => Read<T>(url, null);
+    private Task<T> Post<T>(string url, object data) => Read<T>(url, data);
+
+    private async Task<T> Read<T>(string url, object? data)
     {
-        HttpResponseMessage response = await _httpClient.PostAsJsonAsync("api/requests", request);
-        await ThrowIfFailedAsync(response);
-
-        WorkRequest? savedRequest = await response.Content.ReadFromJsonAsync<WorkRequest>();
-        if (savedRequest == null)
-        {
-            throw new HttpRequestException("The API did not return the saved request.");
-        }
-
-        return savedRequest;
+        using var response = await Send(url, data);
+        return await response.Content.ReadFromJsonAsync<T>()
+            ?? throw new JsonException("Missing response.");
     }
 
-    // PUT /api/requests/{id}/status?status=Approved
-    public async Task<WorkRequest> UpdateStatusAsync(int id, string status)
+    private async Task<HttpResponseMessage> Send(string url, object? data = null)
     {
-        string url = $"api/requests/{id}/status?status={Uri.EscapeDataString(status)}";
-        HttpResponseMessage response = await _httpClient.PutAsync(url, null);
-        await ThrowIfFailedAsync(response);
+        using var request = new HttpRequestMessage(data is null ? HttpMethod.Get : HttpMethod.Post, url);
+        if (data != null) request.Content = JsonContent.Create(data);
+        if (Token != null) request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", Token);
+        var response = await http.SendAsync(request);
+        if (response.IsSuccessStatusCode) return response;
 
-        WorkRequest? updatedRequest = await response.Content.ReadFromJsonAsync<WorkRequest>();
-        if (updatedRequest == null)
+        using (response)
         {
-            throw new HttpRequestException("The API did not return the updated request.");
+            var message = response.StatusCode switch
+            {
+                HttpStatusCode.Unauthorized => "Check your email and password.",
+                HttpStatusCode.Forbidden => "Your role cannot perform this action.",
+                HttpStatusCode.NotFound => "This item is unavailable. Please refresh the queue.",
+                HttpStatusCode.Conflict => "The request changed. Reload it before trying again.",
+                HttpStatusCode.TooManyRequests => "Too many attempts. Please wait a minute and try again.",
+                _ => "TeamDesk could not complete your request. Please try again."
+            };
+            if (response.StatusCode == HttpStatusCode.BadRequest)
+            {
+                var text = await response.Content.ReadAsStringAsync();
+                if (response.Content.Headers.ContentType?.MediaType?.Contains("json") == true)
+                {
+                    using var json = JsonDocument.Parse(text);
+                    text = json.RootElement.ValueKind == JsonValueKind.String ? json.RootElement.GetString() ?? ""
+                        : json.RootElement.ValueKind == JsonValueKind.Object && json.RootElement.TryGetProperty("detail", out var detail)
+                            ? detail.GetString() ?? "" : "";
+                }
+                if (text.Length is > 0 and < 500) message = text;
+            }
+            throw new HttpRequestException(message, null, response.StatusCode);
         }
-
-        return updatedRequest;
-    }
-
-    private async Task ThrowIfFailedAsync(HttpResponseMessage response)
-    {
-        if (response.IsSuccessStatusCode)
-        {
-            return;
-        }
-
-        int statusCode = (int)response.StatusCode;
-        string message = $"The API returned {statusCode} {response.ReasonPhrase}.";
-
-        // A 400 from our API carries a short explanation, such as "Title must not be blank."
-        // Other error bodies can be long stack traces, so they are not shown.
-        if (response.StatusCode == HttpStatusCode.BadRequest)
-        {
-            string explanation = await response.Content.ReadAsStringAsync();
-            message = message + " " + explanation;
-        }
-
-        throw new HttpRequestException(message, null, response.StatusCode);
     }
 }

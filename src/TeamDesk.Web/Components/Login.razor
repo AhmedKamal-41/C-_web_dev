@@ -1,0 +1,76 @@
+<main class="login">
+    <div class="welcome">
+        <Brand />
+        <div class="intro">
+            <div class="illustration" aria-hidden="true">
+                <span class="doc-back"></span>
+                <span class="doc-front"><i></i><i></i><i></i><i></i></span>
+                <span class="stamp"><Icon Name="check" Size="34" /></span>
+            </div>
+            <h1>Request operations</h1>
+            <p>Submit a request, follow its progress, and see where your team needs help.</p>
+        </div>
+        <div class="fine">TeamDesk &nbsp; / &nbsp; Internal workspace</div>
+    </div>
+    <section class="sign-in">
+        <div>
+            @if (Accounts.Length > 0)
+            {
+                <p class="eyebrow">Demo workspace</p>
+                <h2>Choose a profile</h2>
+                <p>Try a role with sample data. Changes are saved in this demo.</p>
+                <div class="profiles">
+                    @foreach (var account in Accounts.OrderBy(x => x.Role != "Reviewer").ThenBy(x => x.Role))
+                    {
+                        <button class="profile" disabled="@Busy" @onclick="() => Select.InvokeAsync(account.Email)">
+                            <span class="avatar @account.Role">@Initials(account.Name)</span>
+                            <span class="grow"><strong>@account.Name</strong>
+                                <small>@Hint(account.Role)</small></span>
+                            <span class="role">@account.Role</span>
+                            <Icon Name="right" Size="15" />
+                        </button>
+                    }
+                </div>
+            }
+            else
+            {
+                <p class="eyebrow">Team workspace</p>
+                <h2>Sign in to TeamDesk</h2>
+                <p>Use your organization’s email and password.</p>
+                <form @onsubmit="SignIn" @onsubmit:preventDefault>
+                    <label>Email<input type="email" autocomplete="username" @bind="email" required /></label>
+                    <label>Password<input type="password" autocomplete="current-password" @bind="password" required /></label>
+                    <button class="btn primary" disabled="@Busy">Sign in <Icon Name="arrow" /></button>
+                </form>
+            }
+            @if (Error != null)
+            {
+                <p class="notice error" role="alert">@Error</p>
+                <button class="text-btn" @onclick="Retry" disabled="@Busy">Try connecting again</button>
+            }
+        </div>
+    </section>
+</main>
+
+@code {
+    [Parameter, EditorRequired] public DemoAccount[] Accounts { get; set; } = [];
+    [Parameter] public bool Busy { get; set; }
+    [Parameter] public string? Error { get; set; }
+    [Parameter] public EventCallback<string> Select { get; set; }
+    [Parameter] public EventCallback<LoginInput> LoginUser { get; set; }
+    [Parameter] public EventCallback Retry { get; set; }
+
+    private string email = "", password = "";
+    private static string Hint(string role) => role switch
+    {
+        "Manager" => "Handle high-value approvals",
+        "Reviewer" => "Review the team queue",
+        _ => "Submit and track requests"
+    };
+
+    private async Task SignIn()
+    {
+        await LoginUser.InvokeAsync(new LoginInput(email.Trim(), password));
+        password = "";
+    }
+}

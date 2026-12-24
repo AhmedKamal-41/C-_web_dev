@@ -1,0 +1,127 @@
+<DeskDialog Title="@($"Request #{Row.Id}")" Busy="Busy" OnClose="OnClose" Style="drawer">
+    <div class="drawer-body">
+        <div class="badges">
+            <StatusBadge Status="@Row.Status" />
+            <span>@Row.Category</span>
+            <span>@Row.Priority priority</span>
+        </div>
+        <h2>@Row.Title</h2>
+        <p class="prose">@Data.Description</p>
+        <dl class="facts">
+            <div><dt>Requester</dt><dd>@(Row.Requester?.Name ?? "Legacy request")</dd></div>
+            <div><dt>Owner</dt><dd>@(Row.Owner?.Name ?? "Unassigned")</dd></div>
+            <div><dt>Estimated cost</dt><dd>@Money(Row.EstimatedCost)</dd></div>
+            <div><dt>Submitted</dt><dd>@TimeText(Row.CreatedAtUtc)</dd></div>
+            <div><dt>Decision due</dt><dd class="@(Row.Overdue ? "late" : "")">@TimeText(Row.DueAtUtc)
+                @if (Row.Overdue) { <text> · Overdue</text> }</dd></div>
+            @if (Row.DecidedAtUtc.HasValue)
+            {
+                <div><dt>Decided</dt><dd>@TimeText(Row.DecidedAtUtc)</dd></div>
+            }
+            @if (Row.ClosedAtUtc.HasValue)
+            {
+                <div><dt>Closed</dt><dd>@TimeText(Row.ClosedAtUtc)</dd></div>
+            }
+        </dl>
+        @if ((warning ?? Error) is string message)
+        {
+            <div class="notice error" role="alert">@message
+                @if (Stale)
+                {
+                    <button class="text-btn" @onclick="Refresh" disabled="@Busy">Reload request</button>
+                }
+            </div>
+        }
+        @if (Data.AllowedActions.Length > 0)
+        {
+            <section class="action-box">
+                <h3>Update request</h3>
+                @if (Row.EstimatedCost >= DeskRules.ManagerThreshold && Row.Status is "Pending" or "InReview")
+                {
+                    <p class="hint">Requests of @Money(DeskRules.ManagerThreshold) or more need a manager’s approval.</p>
+                }
+                <label>Note
+                    <textarea rows="2" maxlength="1000" placeholder="Required to comment or reject"
+                              @bind="note" @bind:event="oninput" disabled="@Busy"></textarea>
+                </label>
+                <div class="action-buttons">
+                    @foreach (var action in Data.AllowedActions)
+                    {
+                        <button class="btn small @ButtonStyle(action)" disabled="@(Busy || Stale)"
+                                @onclick="() => Act(action)">@Label(action)</button>
+                    }
+                </div>
+            </section>
+        }
+        <section class="history">
+            <h3>Activity <small>@(Data.History.Length == 100 ? "Latest 100 events" : "")</small></h3>
+            @if (Data.History.Length == 0) { <p class="hint">No activity recorded.</p> }
+            <ol>
+                @foreach (var item in Data.History.Reverse())
+                {
+                    <li>
+                        <div><strong>@item.Actor.Name</strong> @ActionText(item.Action)</div>
+                        <small>@TimeText(item.AtUtc) · @Label(item.Status)</small>
+                        @if (!string.IsNullOrWhiteSpace(item.Note))
+                        {
+                            <p class="prose">@item.Note</p>
+                        }
+                    </li>
+                }
+            </ol>
+        </section>
+    </div>
+</DeskDialog>
+
+@code {
+    [Parameter, EditorRequired] public RequestDetail Data { get; set; } = null!;
+    [Parameter] public bool Busy { get; set; }
+    [Parameter] public string? Error { get; set; }
+    [Parameter] public bool Stale { get; set; }
+    [Parameter] public EventCallback OnClose { get; set; }
+    [Parameter] public EventCallback Reload { get; set; }
+    [Parameter] public EventCallback<RequestAction> OnAction { get; set; }
+    private RequestRow Row => Data.Request;
+    private string note = "";
+    private string? warning;
+    private int version;
+
+    protected override void OnParametersSet()
+    {
+        if (version != Row.Version && !Stale)
+        {
+            version = Row.Version;
+            note = "";
+            warning = null;
+        }
+    }
+
+    private async Task Refresh()
+    {
+        var draft = note;
+        await Reload.InvokeAsync();
+        note = draft;
+    }
+
+    private async Task Act(string action)
+    {
+        warning = null;
+        if (action is "Reject" or "Comment" && string.IsNullOrWhiteSpace(note))
+        {
+            warning = "Enter a note before commenting or rejecting a request.";
+            return;
+        }
+        await OnAction.InvokeAsync(new RequestAction(action, Row.Version, note.Trim()));
+    }
+
+    private static string ButtonStyle(string action) => action switch
+    {
+        "Reject" or "Cancel" => "danger", "Comment" => "", _ => "primary"
+    };
+    private static string ActionText(string action) => action switch
+    {
+        "Create" => "submitted the request", "Comment" => "commented", "Claim" => "started the review",
+        "Approve" => "approved the request", "Reject" => "rejected the request", "Cancel" => "cancelled the request",
+        "Fulfill" => "marked it fulfilled", "TakeOver" => "took over the review", _ => action
+    };
+}

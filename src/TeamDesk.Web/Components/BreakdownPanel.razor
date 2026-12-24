@@ -1,0 +1,23 @@
+<section class="panel breakdown">
+    <header><h2>@Title</h2><span>@Count(Total) total</span></header>
+    @if (Total == 0 || Items.Length == 0)
+    {
+        <p>No requests yet.</p>
+    }
+    else
+    {
+        @foreach (var item in Items.OrderByDescending(x => x.Count))
+        {
+            <div class="bar-row">
+                <span>@item.Label</span>
+                <meter aria-label="@item.Label" min="0" max="@Total" value="@item.Count"></meter>
+                <strong>@Count(item.Count)</strong>
+            </div>
+        }
+    }
+</section>
+@code {
+    [Parameter, EditorRequired] public string Title { get; set; } = "";
+    [Parameter, EditorRequired] public Breakdown[] Items { get; set; } = [];
+    [Parameter] public int Total { get; set; }
+}
