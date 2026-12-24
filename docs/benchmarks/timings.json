@@ -1,0 +1,30 @@
+{
+  "host": "Linux x86_64",
+  "scenario": "Kestrel Release, SQLite, synthetic data, sequential HTTP/1.1 on loopback",
+  "seeded_requests": 10000,
+  "warmups_per_workload": 5,
+  "page_size": 20,
+  "queue_pages": {
+    "operations": 500,
+    "http_requests": 500,
+    "operations_per_second": 144.68,
+    "p50_ms": 6.116,
+    "p95_ms": 12.445,
+    "first_page_bytes": 7523,
+    "all_pages_bytes": 4461513
+  },
+  "dashboard": {
+    "operations": 100,
+    "http_requests": 100,
+    "operations_per_second": 15.97,
+    "p50_ms": 61.074,
+    "p95_ms": 77.152
+  },
+  "create_claim_approve_fulfill": {
+    "operations": 100,
+    "http_requests": 400,
+    "operations_per_second": 50.42,
+    "p50_ms": 17.886,
+    "p95_ms": 29.072
+  }
+}

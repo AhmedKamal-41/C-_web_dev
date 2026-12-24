@@ -1,276 +1,187 @@
 @page "/"
 @page "/requests"
 @rendermode InteractiveServer
-@using TeamDesk.Web.Models
-@using TeamDesk.Web.Services
-@inject RequestApiService RequestApi
 
-<PageTitle>TeamDesk Requests</PageTitle>
+<PageTitle>@(session == null ? "Sign in" : Heading) · TeamDesk</PageTitle>
 
-<header class="app-header">
-    <div class="app-header-inner">
-        <div class="app-logo">TD</div>
-        <div>
-            <h1>TeamDesk</h1>
-            <p>Submit and track equipment, software, and purchase requests</p>
-        </div>
-    </div>
-</header>
-
-<main class="page">
-    @if (errorMessage != null)
-    {
-        <p class="message error">@errorMessage</p>
-    }
-
-    @if (successMessage != null)
-    {
-        <p class="message success">@successMessage</p>
-    }
-
-    <div class="layout">
-        <section class="card">
-            <div class="card-header">
-                <div>
-                    <h2>New request</h2>
-                    <p class="card-subtitle">New requests start as Pending.</p>
+@if (!ready)
+{
+    <div class="loading" role="status"><span class="spinner"></span> Opening TeamDesk…</div>
+}
+else if (session == null)
+{
+    <Login Accounts="accounts" Busy="busy" Error="@error" Select="email => LoginAs(email)"
+           LoginUser="input => LoginAs(input.Email, input.Password)" Retry="Connect" />
+}
+else
+{
+    <div class="workspace">
+        <aside class="rail">
+            <Brand />
+            <nav aria-label="Workspace">
+                <span class="caption">Workspace</span>
+                <button class="@(!insights ? "selected" : "")" aria-current="@(!insights ? "page" : null)"
+                        @onclick="() => ShowInsights(false)" disabled="@busy">
+                    <Icon Name="queue" /> @(IsRequester ? "My requests" : "Request queue")
+                </button>
+                <button class="@(insights ? "selected" : "")" aria-current="@(insights ? "page" : null)"
+                        @onclick="() => ShowInsights(true)" disabled="@busy">
+                    <Icon Name="chart" /> Insights
+                </button>
+            </nav>
+            <div class="rail-base">
+                @if (session.Demo)
+                {
+                    <div class="demo-note"><span></span> Demo workspace</div>
+                }
+                <div class="identity">
+                    <span class="avatar @session.User.Role">@Initials(session.User.Name)</span>
+                    <div class="grow"><strong>@session.User.Name</strong><small>@session.User.Role</small></div>
+                    <button class="icon-btn" title="Sign out" aria-label="Sign out" @onclick="() => Run(ClearSession)" disabled="@busy">
+                        <Icon Name="logout" Size="17" />
+                    </button>
                 </div>
             </div>
-
-            <div class="field">
-                <label for="title">Title</label>
-                <input id="title" type="text" placeholder="e.g. Laptop stand" @bind="newTitle" />
-            </div>
-
-            <div class="field">
-                <label for="description">Description</label>
-                <textarea id="description" rows="3" placeholder="What is it for?" @bind="newDescription"></textarea>
-            </div>
-
-            <div class="field">
-                <label for="category">Category</label>
-                <select id="category" @bind="newCategory">
-                    <option value="">-- Choose a category --</option>
-                    <option value="Equipment">Equipment</option>
-                    <option value="Software">Software</option>
-                </select>
-            </div>
-
-            <div class="field">
-                <label for="cost">Estimated cost</label>
-                <input id="cost" type="number" step="0.01" @bind="newEstimatedCost" />
-            </div>
-
-            <button type="button" class="button-primary" @onclick="CreateRequestAsync" disabled="@(isBusy || isLoading)">Create Request</button>
-        </section>
-
-        <section class="card">
-            <div class="card-header">
+        </aside>
+        <main class="main" aria-busy="@busy">
+            <header class="page-head">
                 <div>
-                    <h2>Requests</h2>
-                    @if (listLoaded)
-                    {
-                        <p class="card-subtitle">@requests.Count total</p>
-                    }
+                    <h1>@Heading</h1>
+                    <p>@(IsRequester ? "Your requests" : "All team requests")
+                        @if (metrics != null)
+                        {
+                            <span> · Updated @metrics.AsOfUtc.ToString("HH:mm") UTC</span>
+                        }
+                    </p>
                 </div>
-                <button type="button" class="button-secondary" @onclick="RefreshRequestsAsync" disabled="@(isBusy || isLoading)">Refresh</button>
-            </div>
+                <div class="tools">
+                    <button class="btn square" title="Refresh" aria-label="Refresh" @onclick="() => Run(Refresh)" disabled="@busy">
+                        <Icon Name="refresh" />
+                    </button>
+                    <button class="btn primary" @onclick="() => { error = null; creating = true; }" disabled="@busy">
+                        <Icon Name="plus" /> New request
+                    </button>
+                </div>
+            </header>
 
-            @if (isLoading)
+            @if (error != null && !creating && detail == null)
             {
-                <p class="list-state">Loading requests...</p>
+                <div role="alert" class="notice error">@error <button class="text-btn" @onclick="() => Run(Refresh)">Retry</button></div>
             }
-            else if (!listLoaded)
+
+            @if (metrics is not null)
             {
-                <p class="list-state">The request list is not available.</p>
+                @if (insights)
+                {
+                    <Insights Data="metrics" />
+                }
+                else
+                {
+                    <div class="stats" aria-label="Queue overview">
+                        <Stat Title="All requests" Value="@Count(metrics.Total)" IconName="queue" />
+                        <Stat Title="Pending" Value="@Count(metrics.Pending)" IconName="timer" Tone="amber" />
+                        <Stat Title="In review" Value="@Count(metrics.InReview)" IconName="clock" Tone="blue" />
+                        <Stat Title="Overdue" Value="@Count(metrics.Overdue)" IconName="alert" Tone="red" />
+                    </div>
+                    <section class="panel list">
+                        <div class="views">
+                            <div class="scope" role="group" aria-label="Filter requests">
+                                @foreach (var view in Views)
+                                {
+                                    <button aria-pressed="@(filters.Scope == view.Key ? "true" : "false")"
+                                            @onclick="() => Scope(view.Key)" disabled="@busy">@view.Title</button>
+                                }
+                            </div>
+                            <button class="btn small" @onclick="Export" disabled="@(busy || queue is null || queue.Total == 0)"
+                                    title="Download all filtered rows, up to 10,000">
+                                <Icon Name="download" Size="16" /> Export CSV
+                            </button>
+                        </div>
+                        <div class="filters">
+                            <form class="search" role="search" @onsubmit="Filter" @onsubmit:preventDefault>
+                                <input aria-label="Search by title or ID" placeholder="Search title or ID" maxlength="120"
+                                       @bind="filters.Search" @bind:event="oninput" disabled="@busy" />
+                                <button aria-label="Search" title="Search" disabled="@busy"><Icon Name="search" /></button>
+                            </form>
+                            <select aria-label="Status" @bind="filters.Status" @bind:after="Filter" disabled="@busy">
+                                <option value="">All statuses</option>
+                                @foreach (var item in DeskRules.Statuses)
+                                {
+                                    <option value="@item">@Label(item)</option>
+                                }
+                            </select>
+                            <select aria-label="Category" @bind="filters.Category" @bind:after="Filter" disabled="@busy">
+                                <option value="">All categories</option>
+                                @foreach (var item in DeskRules.Categories)
+                                {
+                                    <option>@item</option>
+                                }
+                            </select>
+                            <select aria-label="Priority" @bind="filters.Priority" @bind:after="Filter" disabled="@busy">
+                                <option value="">All priorities</option>
+                                @foreach (var item in DeskRules.Priorities)
+                                {
+                                    <option>@item</option>
+                                }
+                            </select>
+                            <select aria-label="Sort by" @bind="filters.Sort" @bind:after="Filter" disabled="@busy">
+                                <option value="newest">Newest first</option>
+                                <option value="oldest">Oldest first</option>
+                                <option value="due">Due first</option>
+                                <option value="cost">Highest cost</option>
+                            </select>
+                            @if (filters.IsFiltered || filters.Sort != "newest")
+                            {
+                                <button class="text-btn" @onclick="Reset" disabled="@busy">Reset</button>
+                            }
+                        </div>
+                        @if (queue != null)
+                        {
+                            <RequestTable Data="queue" Busy="busy" Filtered="filters.IsFiltered" Reset="Reset" Inspect="Inspect"
+                                          ChangePage="Page" />
+                        }
+                        else if (busy)
+                        {
+                            <div class="empty" role="status">Loading requests…</div>
+                        }
+                    </section>
+                }
             }
-            else if (requests.Count == 0)
+            else if (busy)
             {
-                <p class="list-state">There are no requests yet.</p>
+                <div class="empty" role="status">Updating workspace…</div>
             }
             else
             {
-                <div class="table-wrap">
-                    <table>
-                        <thead>
-                            <tr>
-                                <th>Id</th>
-                                <th>Title</th>
-                                <th>Category</th>
-                                <th class="cell-cost">Estimated cost</th>
-                                <th>Status</th>
-                                <th class="cell-actions">Actions</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            @foreach (WorkRequest request in requests)
-                            {
-                                <tr>
-                                    <td class="cell-id">@request.Id</td>
-                                    <td class="cell-title">@request.Title</td>
-                                    <td><span class="badge badge-category">@request.Category</span></td>
-                                    <td class="cell-cost">@request.EstimatedCost.ToString("0.00")</td>
-                                    <td><span class="badge @GetStatusClass(request.Status)">@request.Status</span></td>
-                                    <td class="cell-actions">
-                                        <button type="button" class="button-approve" @onclick="() => ApproveRequestAsync(request.Id)" disabled="@(isBusy || isLoading)">Approve</button>
-                                        <button type="button" class="button-reject" @onclick="() => RejectRequestAsync(request.Id)" disabled="@(isBusy || isLoading)">Reject</button>
-                                    </td>
-                                </tr>
-                            }
-                        </tbody>
-                    </table>
-                </div>
+                <button class="btn" @onclick="() => Run(Refresh)">Reload workspace</button>
             }
-        </section>
+        </main>
     </div>
-</main>
+
+    @if (creating)
+    {
+        <NewRequest Error="@error" Busy="busy" OnClose="Close" OnSubmit="Submit" />
+    }
+    @if (detail != null)
+    {
+        <RequestDrawer Data="detail" Busy="busy" Error="@error" Stale="stale" OnClose="Close"
+                       Reload="() => Inspect(detail.Request.Id)" OnAction="Apply" />
+    }
+}
 
 @code {
-    private List<WorkRequest> requests = new List<WorkRequest>();
-    private bool isLoading = false;
-    private bool listLoaded = false;
-    private bool isBusy = false;
-    private string? errorMessage;
-    private string? successMessage;
-
-    private string newTitle = string.Empty;
-    private string newDescription = string.Empty;
-    private string newCategory = string.Empty;
-    private decimal newEstimatedCost = 0;
-
-    protected override async Task OnInitializedAsync()
+    private Task Reset() => Scope("all");
+    private IEnumerable<(string Key, string Title)> Views
     {
-        await LoadRequestsAsync();
-    }
-
-    private async Task LoadRequestsAsync()
-    {
-        isLoading = true;
-
-        try
+        get
         {
-            requests = await RequestApi.GetAllAsync();
-            listLoaded = true;
-        }
-        catch (Exception ex)
-        {
-            // Do not show an empty list when loading failed: the data is unknown, not empty.
-            requests = new List<WorkRequest>();
-            listLoaded = false;
-            errorMessage = "Could not load requests. " + ex.Message;
-        }
-        finally
-        {
-            isLoading = false;
-        }
-    }
-
-    private async Task RefreshRequestsAsync()
-    {
-        errorMessage = null;
-        successMessage = null;
-        await LoadRequestsAsync();
-    }
-
-    private async Task CreateRequestAsync()
-    {
-        errorMessage = null;
-        successMessage = null;
-
-        if (string.IsNullOrWhiteSpace(newTitle))
-        {
-            errorMessage = "Title must not be blank.";
-            return;
-        }
-
-        if (string.IsNullOrWhiteSpace(newCategory))
-        {
-            errorMessage = "Please choose a category.";
-            return;
-        }
-
-        if (newEstimatedCost < 0)
-        {
-            errorMessage = "Estimated cost must not be negative.";
-            return;
-        }
-
-        WorkRequest newRequest = new WorkRequest();
-        newRequest.Title = newTitle;
-        newRequest.Description = newDescription;
-        newRequest.Category = newCategory;
-        newRequest.EstimatedCost = newEstimatedCost;
-
-        isBusy = true;
-
-        try
-        {
-            WorkRequest savedRequest = await RequestApi.CreateAsync(newRequest);
-
-            newTitle = string.Empty;
-            newDescription = string.Empty;
-            newCategory = string.Empty;
-            newEstimatedCost = 0;
-
-            await LoadRequestsAsync();
-            successMessage = $"Request {savedRequest.Id} was created.";
-        }
-        catch (Exception ex)
-        {
-            // The inputs are left as they are so the user can try again.
-            errorMessage = "Could not create the request. " + ex.Message;
-        }
-        finally
-        {
-            isBusy = false;
-        }
-    }
-
-    // Picks the CSS class that colours the status badge.
-    private string GetStatusClass(string status)
-    {
-        if (status == "Approved")
-        {
-            return "status-approved";
-        }
-
-        if (status == "Rejected")
-        {
-            return "status-rejected";
-        }
-
-        return "status-pending";
-    }
-
-    private async Task ApproveRequestAsync(int id)
-    {
-        await ChangeStatusAsync(id, "Approved");
-    }
-
-    private async Task RejectRequestAsync(int id)
-    {
-        await ChangeStatusAsync(id, "Rejected");
-    }
-
-    private async Task ChangeStatusAsync(int id, string status)
-    {
-        errorMessage = null;
-        successMessage = null;
-        isBusy = true;
-
-        try
-        {
-            await RequestApi.UpdateStatusAsync(id, status);
-            await LoadRequestsAsync();
-            successMessage = $"Request {id} is now {status}.";
-        }
-        catch (Exception ex)
-        {
-            errorMessage = $"Could not change request {id} to {status}. " + ex.Message;
-        }
-        finally
-        {
-            isBusy = false;
+            yield return ("all", "All");
+            if (!IsRequester)
+            {
+                yield return ("assigned", "Assigned to me");
+                yield return ("mine", "Submitted by me");
+            }
+            yield return ("overdue", "Overdue");
         }
     }
 }

@@ -1,6 +1,18 @@
 {
   "$schema": "https://json.schemastore.org/launchsettings.json",
   "profiles": {
+    "demo": {
+      "commandName": "Project",
+      "dotnetRunMessages": true,
+      "launchBrowser": false,
+      "applicationUrl": "http://localhost:5134",
+      "environmentVariables": {
+        "ASPNETCORE_ENVIRONMENT": "Development",
+        "Demo__Enabled": "true",
+        "Database__Provider": "Sqlite",
+        "ConnectionStrings__TeamDesk": "Data Source=teamdesk-demo.db"
+      }
+    },
     "http": {
       "commandName": "Project",
       "dotnetRunMessages": true,

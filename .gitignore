@@ -19,3 +19,11 @@ appsettings.*.local.json
 
 # Personal study material, not part of the project
 *.pdf
+
+# Disposable demo data and test caches
+*.db
+*.db-shm
+*.db-wal
+__pycache__/
+*.pyc
+TestResults/

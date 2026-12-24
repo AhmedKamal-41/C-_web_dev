@@ -1,0 +1,65 @@
+<div class="stats metrics">
+    <Stat Title="On-time decisions" Value="@DecisionRate(Data)" IconName="done"
+          Hint="@($"{Count(Data.OnTime)} of {Count(Data.Decisions)} timed decisions")" />
+    <Stat Title="Mean decision time" Value="@(Data.AverageDecisionHours.HasValue ? $"{Data.AverageDecisionHours:0.##} h" : "—")"
+          IconName="timer" Tone="blue" Hint="From submission" />
+    <Stat Title="Overdue" Value="@Count(Data.Overdue)" IconName="alert" Tone="red"
+          Hint="@($"Of {Count(Data.Pending + Data.InReview)} awaiting a decision")" />
+    <Stat Title="Approved value" Value="@Money(Data.ApprovedSpend)" IconName="cost" Tone="amber" Hint="Approved and fulfilled estimates" />
+</div>
+<div class="reports">
+    <section class="panel trend">
+        <header><div><h2>Daily volume</h2><p>Last 14 days · UTC</p></div>
+            <div class="legend"><span>Submitted</span><span>Decided</span></div>
+        </header>
+        <div class="plot">
+            <div class="axis">
+                <span>@Ceiling</span><span>@(Ceiling / 2)</span><span>0</span>
+            </div>
+            @foreach (var day in Data.Trend)
+            {
+                <div class="day" tabindex="0">
+                    <div class="columns">
+                        <i style="height:@Percent(day.Submitted, Ceiling)"></i>
+                        <i style="height:@Percent(day.Decided, Ceiling)"></i>
+                    </div>
+                    <span>@day.DateUtc.ToString("MMM d")</span>
+                    <div class="tooltip">@day.DateUtc.ToString("MMM d")<br />@day.Submitted submitted<br />@day.Decided decided</div>
+                </div>
+            }
+        </div>
+        <details>
+            <summary>Daily counts</summary>
+            <table>
+                <thead><tr><th>Day</th><th>Submitted</th><th>Decided</th></tr></thead>
+                <tbody>
+                @foreach (var day in Data.Trend)
+                {
+                    <tr><td>@day.DateUtc.ToString("MMM d")</td><td>@Count(day.Submitted)</td><td>@Count(day.Decided)</td></tr>
+                }
+                </tbody>
+            </table>
+        </details>
+    </section>
+    <BreakdownPanel Title="By status" Items="Statuses" Total="Data.Total" />
+    <BreakdownPanel Title="By category" Items="Data.ByCategory" Total="Data.Total" />
+    <BreakdownPanel Title="By priority" Items="Data.ByPriority" Total="Data.Total" />
+    <section class="panel targets">
+        <h2>Decision targets</h2>
+        <p>A decision meets its target when a reviewer approves or rejects the request by its deadline.</p>
+        @foreach (var item in DeskRules.Priorities)
+        {
+            <div><span>@item</span><strong>@DeskRules.DecisionHours(item) hours</strong></div>
+        }
+    </section>
+</div>
+<p class="report-note">Totals cover all requests you can access, regardless of queue filters. Decision metrics exclude records without timing data.</p>
+@code {
+    [Parameter, EditorRequired] public Dashboard Data { get; set; } = null!;
+    private Breakdown[] Statuses => [
+        new("Pending", Data.Pending), new("In review", Data.InReview), new("Approved", Data.Approved),
+        new("Rejected", Data.Rejected), new("Fulfilled", Data.Fulfilled), new("Cancelled", Data.Cancelled)
+    ];
+    private int Ceiling => Math.Max(2, (Data.Trend.Select(d => Math.Max(d.Submitted, d.Decided)).DefaultIfEmpty().Max() + 1) / 2 * 2);
+    private static string Percent(int value, int total) => FormattableString.Invariant($"{100.0 * value / total:0.##}%");
+}

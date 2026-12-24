@@ -1,0 +1,11 @@
+{
+  "original_api_tree": "ef86bee13555b9364cc86ece6e9d6abaa98e5170",
+  "dataset": "Same SQLite database, synthetic requests, Release Kestrel",
+  "rows": 10000,
+  "page_size": 20,
+  "original_full_list_bytes": 2051813,
+  "new_first_page_bytes": 7523,
+  "new_metrics_bytes": 1535,
+  "new_first_page_plus_metrics_bytes": 9058,
+  "initial_data_reduction_percent": 99.56
+}

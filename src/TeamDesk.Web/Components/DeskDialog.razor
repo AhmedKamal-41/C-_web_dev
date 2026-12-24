@@ -1,0 +1,29 @@
+@inject IJSRuntime JS
+
+<dialog class="desk-dialog @Style" @ref="element" aria-labelledby="dialog-title"
+        @onkeydown="KeyDown" @onclose="Close" @oncancel:preventDefault>
+    <header class="dialog-head">
+        <h2 id="dialog-title">@Title</h2>
+        <button type="button" class="icon-btn" @onclick="Close" aria-label="Close" disabled="@Busy">
+            <Icon Name="close" Size="20" />
+        </button>
+    </header>
+    @ChildContent
+</dialog>
+
+@code {
+    [Parameter, EditorRequired] public string Title { get; set; } = "";
+    [Parameter, EditorRequired] public RenderFragment? ChildContent { get; set; }
+    [Parameter, EditorRequired] public EventCallback OnClose { get; set; }
+    [Parameter] public bool Busy { get; set; }
+    [Parameter] public string Style { get; set; } = "";
+    private ElementReference element;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender) await JS.InvokeVoidAsync("teamDesk.showDialog", element);
+    }
+
+    private Task KeyDown(KeyboardEventArgs e) => e.Key == "Escape" ? Close() : Task.CompletedTask;
+    private Task Close() => Busy ? Task.CompletedTask : OnClose.InvokeAsync();
+}
