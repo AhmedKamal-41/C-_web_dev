@@ -70,6 +70,7 @@ def exercise(browser, url):
     expect(dialog).to_contain_text(TITLE)
     expect(button(dialog, "Claim request")).to_have_count(0)
     button(dialog, "Close").click()
+    expect(dialog).not_to_be_visible()
     page.reload()
     expect(button(page, TITLE)).to_be_visible(timeout=12000)
     logout()
@@ -83,6 +84,7 @@ def exercise(browser, url):
     button(dialog, "Add comment").click()
     expect(dialog).to_contain_text("commented")
     button(dialog, "Close").click()
+    expect(dialog).not_to_be_visible()
     logout()
 
     login("Priya Shah")
@@ -95,7 +97,12 @@ def exercise(browser, url):
     expect(dialog).to_contain_text("marked it fulfilled")
     expect(dialog.locator(".history li")).to_have_count(6)
     button(dialog, "Close").click()
-    page.get_by_label("Search by title or ID").fill(TITLE)
+    expect(dialog).not_to_be_visible()
+    # A Blazor event makes the reset control visible after the circuit receives the text.
+    search = page.get_by_label("Search by title or ID")
+    search.fill(TITLE)
+    expect(search).to_have_value(TITLE)
+    expect(button(page, "Reset")).to_be_visible()
     button(page, "Search").click()
     expect(page.locator(".requests tbody tr")).to_have_count(1)
     with page.expect_download() as download:
@@ -113,6 +120,7 @@ def exercise(browser, url):
     expect(dialog).to_contain_text("Fulfilled")
     fit()
     button(dialog, "Close").click()
+    expect(dialog).not_to_be_visible()
     button(page, "Insights").click()
     expect(page.locator(".plot .day")).to_have_count(14)
     fit()
