@@ -66,6 +66,9 @@ def exercise(browser, url):
     dialog.get_by_label("Category").select_option(label="Equipment")
     dialog.get_by_label("Priority").select_option(label="High")
     dialog.get_by_label("Estimated cost").fill("1275")
+    dialog.get_by_label("Estimated cost").blur()
+    expect(dialog).to_contain_text("A manager must approve this amount.")
+    capture(page, "submission")
     button(dialog, "Submit request").click()
     expect(dialog).to_contain_text(TITLE)
     expect(button(dialog, "Claim request")).to_have_count(0)
@@ -96,6 +99,7 @@ def exercise(browser, url):
     button(dialog, "Mark fulfilled").click()
     expect(dialog).to_contain_text("marked it fulfilled")
     expect(dialog.locator(".history li")).to_have_count(6)
+    capture(page, "fulfilled")
     button(dialog, "Close").click()
     expect(dialog).not_to_be_visible()
     # A Blazor event makes the reset control visible after the circuit receives the text.
